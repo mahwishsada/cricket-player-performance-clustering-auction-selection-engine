@@ -45,15 +45,29 @@ def load_data(csv_path: Path) -> pd.DataFrame:
     if data.empty:
         raise ValueError("CSV contains no player records.")
 
-    data["Player"] = data["Player"].astype(str).str.replace("\u00a0", " ", regex=False).str.strip()
+    data["Player"] = (
+        data["Player"]
+        .fillna("")
+        .astype(str)
+        .str.replace("\u00a0", " ", regex=False)
+        .str.strip()
+    )
     data["HS"] = data["HS"].astype(str).str.replace("*", "", regex=False)
+    if data["Player"].eq("").any():
+        raise ValueError("CSV contains a player record with an empty name.")
+
     for column in FEATURE_COLUMNS:
         data[column] = pd.to_numeric(data[column], errors="coerce")
 
-    invalid_rows = data[FEATURE_COLUMNS].isna().any(axis=1)
+    invalid_stats = data[FEATURE_COLUMNS].isna() | data[FEATURE_COLUMNS].isin(
+        [float("inf"), float("-inf")]
+    )
+    invalid_rows = invalid_stats.any(axis=1)
     if invalid_rows.any():
         rows = ", ".join(str(index + 2) for index in data.index[invalid_rows][:5])
-        raise ValueError(f"CSV has missing or non-numeric statistics on row(s): {rows}")
+        raise ValueError(
+            f"CSV has missing, non-numeric, or non-finite statistics on row(s): {rows}"
+        )
     return data
 
 
